@@ -49,11 +49,11 @@ export function LoginPage(): JSX.Element {
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="login-username">用户名</Label>
-              <Input id="login-username" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" autoFocus required />
+              <Input id="login-username" value={username} onChange={(event) => { setUsername(event.target.value); login.reset(); }} autoComplete="username" autoFocus required />
             </div>
             <div className="space-y-2">
               <Label htmlFor="login-password">密码</Label>
-              <Input id="login-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
+              <Input id="login-password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); login.reset(); }} autoComplete="current-password" required />
             </div>
             {login.error ? <div role="alert" className="rounded-md border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-200">{login.error.message}</div> : null}
             <Button type="submit" variant="neon" className="w-full" disabled={login.isPending}>

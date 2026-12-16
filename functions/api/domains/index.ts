@@ -1,11 +1,12 @@
 import { requireAuth } from '../../_shared/auth';
 import { decryptAccountConfig, listAccountRows } from '../../_shared/db';
-import { readDomainCache, writeDomainCache } from '../../_shared/domain-cache';
+import { readDomainCache, writeDomainCacheSafe } from '../../_shared/domain-cache';
 import { listAllDomains } from '../../_shared/list-all';
 import { logOperation } from '../../_shared/logger';
 import { adapterForAccount } from '../../_shared/platforms/factory';
 import { cleanupRateLimits, reservePlatformRequest } from '../../_shared/rate-limit';
 import { jsonResponse } from '../../_shared/response';
+import { getPlatformDescriptor, platformRateLimit } from '../../../shared/platform-registry';
 import type { ApiAccountRow, Env, UnifiedDomain } from '../../_shared/types';
 
 const MAX_CONCURRENCY = 2;
@@ -63,15 +64,18 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         const adapter = adapterForAccount(row);
         const config = await decryptAccountConfig(env, row);
         const credentials = { platform: row.platform, config } as const;
-        const reserve = () => reservePlatformRequest(env, row.id, adapter.rateLimit.accountWindowLimit, adapter.rateLimit.windowSeconds);
+        const capabilities = getPlatformDescriptor(row.platform)?.capabilities;
+        if (!capabilities) throw new Error(`Unsupported platform: ${row.platform}`);
+        const rateLimit = platformRateLimit(row.platform);
+        const reserve = () => reservePlatformRequest(env, row.id, rateLimit.accountWindowLimit, rateLimit.windowSeconds);
         // One retry keeps transient upstream failures from blanking the account.
         let domains: UnifiedDomain[];
         try {
-          domains = await listAllDomains(adapter, credentials, reserve);
+          domains = await listAllDomains(adapter, credentials, reserve, capabilities.domainPagination);
         } catch {
-          domains = await listAllDomains(adapter, credentials, reserve);
+          domains = await listAllDomains(adapter, credentials, reserve, capabilities.domainPagination);
         }
-        await writeDomainCache(env, row.id, cacheKey, domains, 5 * 60);
+        await writeDomainCacheSafe(env, row.id, cacheKey, domains, 5 * 60);
         return { domains };
       } catch (error) {
         return {

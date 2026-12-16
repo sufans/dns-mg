@@ -30,6 +30,12 @@ function assertAllowedHost(url: string): void {
   if (parsed.protocol !== 'https:') {
     throw new UpstreamError(`上游请求必须使用 HTTPS: ${host}`, 502, 'insecure_upstream_url');
   }
+  if (parsed.port && parsed.port !== '443') {
+    throw new UpstreamError(`上游请求端口不在允许列表: ${parsed.port}`, 502, 'disallowed_port');
+  }
+  if (parsed.username || parsed.password) {
+    throw new UpstreamError('上游请求地址不能包含用户凭证', 502, 'invalid_url_credentials');
+  }
   if (!ALLOWED_UPSTREAM_HOSTS.has(host)) {
     throw new UpstreamError(`请求目标不在允许列表: ${host}`, 502, 'disallowed_host');
   }
@@ -38,8 +44,18 @@ function assertAllowedHost(url: string): void {
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const REQUEST_TIMEOUT_MS = 12_000;
 
+function retryCountFor(init: RequestInit, configuredRetries: number): number {
+  const method = (init.method ?? 'GET').toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return configuredRetries;
+  const headers = new Headers(init.headers);
+  const idempotent = headers.has('X-Idempotency-Key') || headers.has('Idempotency-Key');
+  // Retrying a non-idempotent write can duplicate records or delete twice.
+  return idempotent ? configuredRetries : 0;
+}
+
 export async function fetchJsonWithRetry<T>(url: string, init: RequestInit, retries = 2): Promise<T> {
   assertAllowedHost(url);
+  const maxRetries = retryCountFor(init, retries);
   let attempt = 0;
   while (true) {
     const controller = new AbortController();
@@ -48,12 +64,13 @@ export async function fetchJsonWithRetry<T>(url: string, init: RequestInit, retr
     try {
       response = await fetch(url, {
         ...init,
-        redirect: init.redirect ?? 'manual',
-        cache: init.cache ?? 'no-store',
+        // These settings are policy, not adapter choices.
+        redirect: 'manual',
+        cache: 'no-store',
         signal: controller.signal
       });
     } catch (error) {
-      if (attempt < retries) {
+      if (attempt < maxRetries) {
         await sleep(Math.min(250 * 2 ** attempt, 1500));
         attempt += 1;
         continue;
@@ -79,8 +96,10 @@ export async function fetchJsonWithRetry<T>(url: string, init: RequestInit, retr
       payload = null;
     }
     if (response.ok) return payload as T;
-    if ((response.status === 429 || response.status >= 500) && attempt < retries) {
-      const wait = retryAfter ? retryAfter * 1000 : Math.min(250 * 2 ** attempt, 1500);
+    if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+      const wait = retryAfter && Number.isFinite(retryAfter)
+        ? Math.min(Math.max(retryAfter * 1000, 250), 5000)
+        : Math.min(250 * 2 ** attempt, 1500);
       await sleep(wait);
       attempt += 1;
       continue;

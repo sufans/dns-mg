@@ -28,5 +28,9 @@ export function adapterForAccount(row: ApiAccountRow): DNSPlatformAdapter {
   };
   const createAdapter = ADAPTER_FACTORIES[row.platform];
   if (!createAdapter) throw new Error(`Unsupported platform: ${row.platform}`);
-  return createAdapter(meta);
+  const adapter = createAdapter(meta);
+  if (adapter.platform !== row.platform) {
+    throw new Error(`Adapter platform mismatch: expected ${row.platform}, got ${adapter.platform}`);
+  }
+  return adapter;
 }

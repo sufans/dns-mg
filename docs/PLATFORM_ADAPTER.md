@@ -21,11 +21,10 @@ interface PlatformDescriptor {
   hosts: readonly string[];              // SSRF 白名单
   rateLimit: {
     accountWindowLimit: number;
-    ipWindowLimit?: number;
     windowSeconds: number;
   };
   credentials: readonly {
-    key: 'apiKey' | 'apiSecret' | 'username';
+    key: string;                         // 任意凭证字段名，新增平台无需改共享类型
     label: string;
     secret: boolean;
     required: boolean;
@@ -34,6 +33,11 @@ interface PlatformDescriptor {
   maskedCredentialKeys: readonly CredentialKey[];
   recordTypes: readonly string[];        // 前端选项 + 后端平台级校验
   capabilities: {
+    domainPagination: boolean;           // 域名列表是否支持分页拉全
+    recordName: boolean;                 // 记录主机名是否可编辑
+    recordTtl: boolean;                  // TTL 是否可编辑
+    recordProxied: boolean;              // 代理开关
+    recordPagination: boolean;           // 解析记录列表是否支持分页拉全
     recordStatus: boolean;               // 单条暂停/启用
     officialBatch: boolean;              // 官方批量接口
     recordLine: boolean;                 // 线路字段
@@ -98,6 +102,7 @@ interface UnifiedRecord {
   ttl: number;
   priority: number | null;
   remark: string | null;
+  proxied: boolean | null;
   status: 'active' | 'paused';
   updatedAt: string | null;
   raw: unknown;
@@ -108,7 +113,9 @@ interface UnifiedRecord {
 
 - API Key/Secret 只允许在 Functions 端解密和使用，任何公开响应必须脱敏。
 - 所有上游请求必须走 `fetchJsonWithRetry`，自动获得主机白名单、超时和重试策略。
+- 默认只重试 GET/HEAD/OPTIONS；POST/PUT/DELETE 只有在提供幂等键时才允许自动重试，避免重复创建或删除。
 - 每次上游调用都要先 `reservePlatformRequest`；一个接口调用多个上游方法时，必须按实际请求次数预占配额。
+- 支持分页列表的平台应声明 `recordPagination`/使用 `listAllDomains`、`listAllRecords` 辅助函数。
 - 上游 401/403 由 `UpstreamError` 映射为 `502 upstream_error`，不能被前端误判为面板会话失效。
 - 所有请求体、路径 ID、分页参数必须校验；未捕获异常由全局中间件统一映射为 JSON。
 - 平台能力只能写入 `capabilities`，不要在页面里写 `platform === 'xxx'`。
@@ -117,4 +124,4 @@ interface UnifiedRecord {
 
 - DNSHE：`https://api005.dnshe.com/index.php?m=domain_hub`，`X-API-Key` / `X-API-Secret`。
 - DNSNEKO：`https://www.dnsneko.com/api/v1/dns`，`X-DNSNEKO-USERNAME` / `X-DNSNEKO-API-KEY`。
-- GLEAM：`https://sld.0n.pub/api/v1/open`，`X-API-Key`；记录类型限 `A / AAAA / CNAME / TXT`，创建后类型锁定。
+- GLEAM：`https://sld.0n.pub/api/v1/open`，`X-API-Key`；记录类型限 `A / AAAA / CNAME / TXT`，创建后类型锁定，TTL 由平台自动选择，支持代理开关。

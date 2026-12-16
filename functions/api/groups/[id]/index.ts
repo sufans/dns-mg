@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../_shared/auth';
 import { logOperation } from '../../../_shared/logger';
+import { clearDomainCacheSafe } from '../../../_shared/domain-cache';
 import { errorResponse, jsonResponse, noContent, notFound } from '../../../_shared/response';
 import { positiveInteger } from '../../../_shared/request';
 import { groupSchema } from '../../../_shared/validators';
@@ -23,6 +24,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
     throw error;
   }
   if (!result.meta.changes) return notFound();
+  await clearDomainCacheSafe(env);
   await logOperation(env, request, auth, { action: 'group.update', targetType: 'api_group', targetId: String(id), detail: input, success: true });
   return jsonResponse({ id, ...input });
 };
@@ -34,6 +36,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
   if (!id) return errorResponse('分组 ID 无效', 400, 'invalid_id');
   const result = await env.DB.prepare('DELETE FROM api_groups WHERE id = ?').bind(id).run();
   if (!result.meta.changes) return notFound();
+  await clearDomainCacheSafe(env);
   await logOperation(env, request, auth, { action: 'group.delete', targetType: 'api_group', targetId: String(id), success: true });
   return noContent();
 };

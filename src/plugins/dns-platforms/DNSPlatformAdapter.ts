@@ -1,14 +1,15 @@
 import type { DNSPlatform, UnifiedDomain, UnifiedRecord } from '../../types/models';
-import type { PlatformCapabilities } from '../../../shared/platform-registry';
+import type { PlatformCapabilities, RecordType } from '../../../shared/platform-registry';
 
 export interface DnsRecordInput {
   name: string;
-  type: 'A' | 'AAAA' | 'CNAME' | 'MX' | 'TXT' | 'NS' | 'SRV' | 'CAA';
+  type: RecordType;
   value: string;
   line?: string | null;
   ttl: number;
   priority?: number | null;
   remark?: string | null;
+  proxied?: boolean | null;
 }
 
 export interface DNSPlatformAdapter {

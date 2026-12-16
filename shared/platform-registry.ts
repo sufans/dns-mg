@@ -1,7 +1,11 @@
 export const PLATFORM_IDS = ['dnshe', 'dnsneko', 'gleam'] as const;
 
 export type PlatformId = (typeof PLATFORM_IDS)[number];
-export type CredentialKey = 'apiKey' | 'apiSecret' | 'username';
+// Credential keys stay open-ended so a new platform can add fields without
+// changing shared types, API models, or the account form implementation.
+export type CredentialKey = string;
+export const RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'SRV', 'CAA'] as const;
+export type RecordType = (typeof RECORD_TYPES)[number];
 
 export interface PlatformCredentialField {
   key: CredentialKey;
@@ -12,6 +16,11 @@ export interface PlatformCredentialField {
 }
 
 export interface PlatformCapabilities {
+  domainPagination: boolean;
+  recordName: boolean;
+  recordTtl: boolean;
+  recordProxied: boolean;
+  recordPagination: boolean;
   recordStatus: boolean;
   officialBatch: boolean;
   recordLine: boolean;
@@ -26,16 +35,13 @@ export interface PlatformDescriptor {
   hosts: readonly string[];
   rateLimit: {
     accountWindowLimit: number;
-    ipWindowLimit?: number;
     windowSeconds: number;
   };
   credentials: readonly PlatformCredentialField[];
   maskedCredentialKeys: readonly CredentialKey[];
-  recordTypes: readonly string[];
+  recordTypes: readonly RecordType[];
   capabilities: PlatformCapabilities;
 }
-
-const ALL_RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'SRV', 'CAA'] as const;
 
 export const PLATFORMS = {
   dnshe: {
@@ -48,8 +54,13 @@ export const PLATFORMS = {
       { key: 'apiSecret', label: 'API Secret', secret: true, required: true }
     ],
     maskedCredentialKeys: ['apiKey'],
-    recordTypes: ALL_RECORD_TYPES,
+    recordTypes: RECORD_TYPES,
     capabilities: {
+      domainPagination: true,
+      recordName: true,
+      recordTtl: true,
+      recordProxied: false,
+      recordPagination: false,
       recordStatus: false,
       officialBatch: false,
       recordLine: true,
@@ -62,14 +73,19 @@ export const PLATFORMS = {
     id: 'dnsneko',
     label: 'DNSNEKO',
     hosts: ['www.dnsneko.com'],
-    rateLimit: { accountWindowLimit: 28, ipWindowLimit: 58, windowSeconds: 60 },
+    rateLimit: { accountWindowLimit: 28, windowSeconds: 60 },
     credentials: [
       { key: 'username', label: 'DNSNEKO Username', secret: false, required: true },
       { key: 'apiKey', label: 'API Key', secret: true, required: true }
     ],
     maskedCredentialKeys: ['username', 'apiKey'],
-    recordTypes: ALL_RECORD_TYPES,
+    recordTypes: RECORD_TYPES,
     capabilities: {
+      domainPagination: true,
+      recordName: true,
+      recordTtl: true,
+      recordProxied: false,
+      recordPagination: true,
       recordStatus: true,
       officialBatch: true,
       recordLine: true,
@@ -95,6 +111,11 @@ export const PLATFORMS = {
     maskedCredentialKeys: ['apiKey'],
     recordTypes: ['A', 'AAAA', 'CNAME', 'TXT'],
     capabilities: {
+      domainPagination: false,
+      recordName: false,
+      recordTtl: false,
+      recordProxied: true,
+      recordPagination: false,
       recordStatus: false,
       officialBatch: false,
       recordLine: false,
@@ -127,6 +148,12 @@ export function missingCredentialKeys(platform: string, credentials: Record<stri
 
 export function allowedUpstreamHosts(): string[] {
   return [...new Set(PLATFORM_OPTIONS.flatMap((platform) => platform.hosts))];
+}
+
+export function platformRateLimit(platform: string): PlatformDescriptor['rateLimit'] {
+  const descriptor = getPlatformDescriptor(platform);
+  if (!descriptor) throw new Error(`Unsupported platform: ${platform}`);
+  return descriptor.rateLimit;
 }
 
 export function supportsPlatformCapability(

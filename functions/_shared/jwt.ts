@@ -41,11 +41,18 @@ export async function verifyJwt(token: string, secret: string): Promise<AuthCont
   if (parts.length !== 3) return null;
   const [encodedHeader, encodedPayload, encodedSignature] = parts;
   const unsigned = `${encodedHeader}.${encodedPayload}`;
-  const verified = await crypto.subtle.verify('HMAC', await getKey(secret), asArrayBuffer(fromBase64Url(encodedSignature)), enc.encode(unsigned));
-  if (!verified) return null;
-  const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(encodedPayload))) as AuthContext;
-  if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
-  return payload;
+  try {
+    const verified = await crypto.subtle.verify('HMAC', await getKey(secret), asArrayBuffer(fromBase64Url(encodedSignature)), enc.encode(unsigned));
+    if (!verified) return null;
+    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(encodedPayload))) as Partial<AuthContext>;
+    if (typeof payload.username !== 'string' || typeof payload.csrf !== 'string') return null;
+    if (typeof payload.exp !== 'number' || payload.exp < Math.floor(Date.now() / 1000)) return null;
+    if (typeof payload.iat !== 'number') return null;
+    return payload as AuthContext;
+  } catch {
+    // A malformed cookie/token is an unauthenticated request, never a server error.
+    return null;
+  }
 }
 
 export function randomToken(bytes = 32): string {

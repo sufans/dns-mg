@@ -5,6 +5,16 @@ export function positiveInteger(value: string | string[] | null | undefined): nu
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
+export function boundedPathSegment(
+  value: string | string[] | null | undefined,
+  maxLength = 128
+): string | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 && trimmed.length <= maxLength ? trimmed : null;
+}
+
 export function boundedInteger(
   value: string | null,
   fallback: number,

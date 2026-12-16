@@ -43,14 +43,16 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const input = settingsSchema.parse(await request.json());
+  const statements: D1PreparedStatement[] = [];
   for (const [key, value] of Object.entries(input)) {
-    await env.DB.prepare(
+    statements.push(env.DB.prepare(
       `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
     )
       .bind(key, serialize(value), new Date().toISOString())
-      .run();
+    );
   }
+  if (statements.length > 0) await env.DB.batch(statements);
   await logOperation(env, request, auth, { action: 'settings.update', targetType: 'settings', detail: input, success: true });
   return jsonResponse({ settings: await readSettingsDto(env) });
 };

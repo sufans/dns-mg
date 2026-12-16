@@ -34,7 +34,33 @@ export async function writeDomainCache(env: Env, accountId: number, cacheKey: st
     .run();
 }
 
+export async function writeDomainCacheSafe(
+  env: Env,
+  accountId: number,
+  cacheKey: string,
+  domains: UnifiedDomain[],
+  ttlSeconds: number
+): Promise<void> {
+  try {
+    await writeDomainCache(env, accountId, cacheKey, domains, ttlSeconds);
+  } catch (error) {
+    console.error('[domain-cache] failed to write cache', accountId, cacheKey, error);
+  }
+}
+
 export async function clearDomainCache(env: Env, accountId?: number): Promise<void> {
   if (accountId) await env.DB.prepare('DELETE FROM domain_cache WHERE account_id = ?').bind(accountId).run();
   else await env.DB.prepare('DELETE FROM domain_cache').run();
+}
+
+/**
+ * A completed upstream write must not be reported as failed only because a
+ * cache cleanup failed; stale cache expires within five minutes and is safe.
+ */
+export async function clearDomainCacheSafe(env: Env, accountId?: number): Promise<void> {
+  try {
+    await clearDomainCache(env, accountId);
+  } catch (error) {
+    console.error('[domain-cache] failed to invalidate cache', accountId ?? 'all', error);
+  }
 }

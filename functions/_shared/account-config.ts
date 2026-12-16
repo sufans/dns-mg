@@ -26,10 +26,11 @@ export function mergeAccountConfig(platform: string, oldConfig: ApiAccountConfig
   if (!credentials) return oldConfig;
   const descriptor = getPlatformDescriptor(platform);
   if (!descriptor) return oldConfig;
-  const merged = { ...oldConfig };
+  const merged: ApiAccountConfig = {};
   for (const field of descriptor.credentials) {
     const submitted = credentials[field.key];
-    if (submitted?.trim()) merged[field.key] = submitted;
+    const value = submitted?.trim() ? submitted : oldConfig[field.key];
+    if (value?.trim()) merged[field.key] = value;
   }
   return merged;
 }

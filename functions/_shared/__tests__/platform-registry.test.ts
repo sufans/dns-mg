@@ -4,9 +4,11 @@ import {
   getPlatformDescriptor,
   isPlatformId,
   missingCredentialKeys,
+  platformRateLimit,
   PLATFORM_IDS,
   PLATFORM_OPTIONS,
-  PLATFORMS
+  PLATFORMS,
+  RECORD_TYPES
 } from '../../../shared/platform-registry';
 
 describe('platform registry', () => {
@@ -42,5 +44,23 @@ describe('platform registry', () => {
     expect(PLATFORMS.dnshe.capabilities.recordStatus).toBe(false);
     expect(PLATFORMS.gleam.capabilities.recordStatus).toBe(false);
     expect(PLATFORMS.gleam.capabilities.typeLockedOnUpdate).toBe(true);
+  });
+
+  it('keeps editable record fields and TTL/proxy behavior explicit', () => {
+    expect(PLATFORMS.dnshe.capabilities.domainPagination).toBe(true);
+    expect(PLATFORMS.gleam.capabilities.domainPagination).toBe(false);
+    expect(PLATFORMS.dnshe.capabilities.recordName).toBe(true);
+    expect(PLATFORMS.dnshe.capabilities.recordTtl).toBe(true);
+    expect(PLATFORMS.gleam.capabilities.recordName).toBe(false);
+    expect(PLATFORMS.gleam.capabilities.recordTtl).toBe(false);
+    expect(PLATFORMS.gleam.capabilities.recordProxied).toBe(true);
+    expect(PLATFORMS.gleam.recordTypes).toEqual(['A', 'AAAA', 'CNAME', 'TXT']);
+    expect(RECORD_TYPES).toContain('CAA');
+  });
+
+  it('exposes rate limits only through the registry descriptor', () => {
+    expect(platformRateLimit('dnshe')).toEqual({ accountWindowLimit: 55, windowSeconds: 60 });
+    expect(platformRateLimit('dnsneko')).toEqual({ accountWindowLimit: 28, windowSeconds: 60 });
+    expect(() => platformRateLimit('unknown')).toThrow('Unsupported platform');
   });
 });

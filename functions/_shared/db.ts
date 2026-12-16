@@ -52,6 +52,20 @@ export async function groupExists(env: Env, id: number): Promise<boolean> {
   return Boolean(row?.found);
 }
 
+export async function accountNameExists(
+  env: Env,
+  platform: string,
+  name: string,
+  excludeId?: number
+): Promise<boolean> {
+  const row = await env.DB.prepare(
+    'SELECT 1 AS found FROM api_accounts WHERE platform = ? AND name = ? AND id <> ? LIMIT 1'
+  )
+    .bind(platform, name, excludeId ?? 0)
+    .first<{ found: number }>();
+  return Boolean(row?.found);
+}
+
 export async function decryptAccountConfig(env: Env, row: Pick<ApiAccountRow, 'encrypted_config_json'>): Promise<ApiAccountConfig> {
   return decryptJson<ApiAccountConfig>(row.encrypted_config_json, env.ENCRYPTION_KEY);
 }

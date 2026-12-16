@@ -6,6 +6,7 @@ import { errorResponse, jsonResponse, notFound } from '../../../_shared/response
 import { logOperation } from '../../../_shared/logger';
 import { ApiError } from '../../../_shared/errors';
 import { positiveInteger } from '../../../_shared/request';
+import { getPlatformDescriptor, platformRateLimit } from '../../../../shared/platform-registry';
 import type { Env } from '../../../_shared/types';
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }) => {
@@ -16,9 +17,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
   const account = await getDecryptedAccount(env, id);
   if (!account) return notFound();
   const adapter = adapterForAccount(account.row);
+  const rateLimit = platformRateLimit(account.row.platform);
+  const supportsDomainPagination = Boolean(getPlatformDescriptor(account.row.platform)?.capabilities.domainPagination);
   try {
-    await reservePlatformRequest(env, id, adapter.rateLimit.accountWindowLimit, adapter.rateLimit.windowSeconds);
-    await adapter.listDomains({ platform: account.row.platform, config: account.config }, { page: 1, size: 1 });
+    await reservePlatformRequest(env, id, rateLimit.accountWindowLimit, rateLimit.windowSeconds);
+    await adapter.listDomains({ platform: account.row.platform, config: account.config }, supportsDomainPagination ? { page: 1, size: 1 } : undefined);
     await env.DB.prepare('UPDATE api_accounts SET last_check_at = ?, last_check_status = ?, last_error = NULL WHERE id = ?')
       .bind(new Date().toISOString(), 'success', id)
       .run();

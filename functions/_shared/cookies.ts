@@ -19,7 +19,11 @@ export function parseCookies(request: Request): Record<string, string> {
   return cookie.split(';').reduce<Record<string, string>>((acc, part) => {
     const [rawKey, ...rest] = part.trim().split('=');
     if (!rawKey) return acc;
-    acc[decodeURIComponent(rawKey)] = decodeURIComponent(rest.join('='));
+    try {
+      acc[decodeURIComponent(rawKey)] = decodeURIComponent(rest.join('='));
+    } catch {
+      // Ignore malformed cookie pairs instead of turning every request into a 500.
+    }
     return acc;
   }, {});
 }
@@ -55,4 +59,11 @@ export function clearCookie(name: string, secure = true): string {
   // `secure` must match how the cookie was set, otherwise browsers silently
   // ignore the deletion over plain HTTP and the local session survives logout.
   return serializeCookie(name, '', { maxAge: 0, httpOnly: name !== CSRF_COOKIE, secure });
+}
+
+/** Clears the opposite session cookie left by an HTTP/HTTPS transition. */
+export function staleSessionCookie(request: Request): string | null {
+  return sessionCookieName(request) === SESSION_COOKIE_HOST
+    ? clearCookie(SESSION_COOKIE_INSECURE, true)
+    : null;
 }

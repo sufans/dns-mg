@@ -60,7 +60,16 @@ export function BackupPage(): JSX.Element {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="backup-payload">备份内容</Label>
-              <Textarea id="backup-payload" placeholder="粘贴 encryptedPayload 字符串或完整 JSON 中的 encryptedPayload" value={payload} onChange={(e) => setPayload(e.target.value)} />
+              <Textarea
+                id="backup-payload"
+                placeholder="粘贴 encryptedPayload 字符串或完整 JSON 中的 encryptedPayload"
+                value={payload}
+                disabled={importBackup.isPending}
+                onChange={(e) => {
+                  setPayload(e.target.value);
+                  importBackup.reset();
+                }}
+              />
             </div>
             <Button variant="outline" disabled={!payload.trim() || importBackup.isPending} onClick={() => setVerifyOpen(true)}>
               <Upload className="mr-2 h-4 w-4" />{importBackup.isPending ? '恢复中...' : '恢复'}

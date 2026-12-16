@@ -68,12 +68,6 @@ describe('createGleamAdapter', () => {
       expect(adapter.platform).toBe('gleam');
     });
 
-    it('has correct rate limit', () => {
-      expect(adapter.rateLimit).toEqual({
-        accountWindowLimit: 55,
-        windowSeconds: 60,
-      });
-    });
   });
 
   describe('listDomains', () => {
@@ -279,6 +273,7 @@ describe('createGleamAdapter', () => {
       ttl: 600,
       priority: null,
       line: null,
+      proxied: true,
     };
 
     it('sends POST request with X-Idempotency-Key', async () => {
@@ -312,7 +307,7 @@ describe('createGleamAdapter', () => {
       expect(headers['Content-Type']).toBe('application/json');
 
       const body = JSON.parse(init!.body as string);
-      expect(body).toEqual({ type: 'A', content: '203.0.113.10' });
+      expect(body).toEqual({ type: 'A', content: '203.0.113.10', proxied: true });
     });
 
     it('returns mapped UnifiedRecord', async () => {
@@ -363,6 +358,7 @@ describe('createGleamAdapter', () => {
       ttl: 600,
       priority: null,
       line: null,
+      proxied: true,
     };
 
     it('sends PUT request with domainId in path', async () => {
@@ -394,7 +390,7 @@ describe('createGleamAdapter', () => {
       expect(headers['X-Idempotency-Key']).toBe('mock-uuid-1234');
 
       const body = JSON.parse(init!.body as string);
-      expect(body).toEqual({ content: '203.0.113.20' });
+      expect(body).toEqual({ content: '203.0.113.20', proxied: true });
     });
 
     it('returns mapped UnifiedRecord', async () => {

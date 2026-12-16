@@ -1,5 +1,5 @@
 import { requireAuth } from '../../_shared/auth';
-import { purgeOldLogs } from '../../_shared/logger';
+import { logOperation, purgeOldLogs } from '../../_shared/logger';
 import { jsonResponse, noContent } from '../../_shared/response';
 import type { Env } from '../../_shared/types';
 
@@ -55,5 +55,6 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   await purgeOldLogs(env);
+  await logOperation(env, request, auth, { action: 'logs.purge', targetType: 'operation_log', success: true });
   return noContent();
 };

@@ -128,6 +128,7 @@ function mapRecord(item: NekoRecord, domainId: string): UnifiedRecord {
     ttl: item.ttl,
     priority: item.priority,
     remark: item.remark,
+    proxied: null,
     status: item.status === 1 ? 'active' : 'paused',
     updatedAt: item.updateTime,
     raw: item
@@ -142,7 +143,6 @@ async function request<T>(credentials: AdapterCredentials, url: string, init: Re
 export function createDnsNekoAdapter(accountMeta: { id: number; name: string; groupId: number | null; groupName: string | null; groupColor: string | null }): DNSPlatformAdapter {
   return {
     platform: 'dnsneko',
-    rateLimit: { accountWindowLimit: 28, ipWindowLimit: 58, windowSeconds: 60 },
     async listDomains(credentials, options: AdapterListOptions = {}) {
       const url = new URL(`${BASE}/domains`);
       url.searchParams.set('page', String(options.page ?? 1));

@@ -4,7 +4,7 @@ export interface NavigateOptions {
   replace?: boolean;
 }
 
-function normalizePath(path: string): string {
+export function normalizePath(path: string): string {
   const url = new URL(path, window.location.origin);
   url.pathname = url.pathname.replace(/\/+$/, '') || '/';
   return url.pathname + url.search + url.hash;
@@ -20,9 +20,9 @@ export function navigate(path: string, options: NavigateOptions = {}): void {
 }
 
 export function usePath(): string {
-  const [path, setPath] = useState(() => window.location.pathname + window.location.search + window.location.hash);
+  const [path, setPath] = useState(() => normalizePath(window.location.pathname + window.location.search + window.location.hash));
   useEffect(() => {
-    const update = () => setPath(window.location.pathname + window.location.search + window.location.hash);
+    const update = () => setPath(normalizePath(window.location.pathname + window.location.search + window.location.hash));
     window.addEventListener('popstate', update);
     window.addEventListener('app:navigate', update);
     window.addEventListener('hashchange', update);

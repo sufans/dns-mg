@@ -37,8 +37,8 @@ export function DomainsPage(): JSX.Element {
   const exportCsv = useMutation({
     mutationFn: async () => {
       const csv = await api.get<string>('/api/domains/export');
-      // The BOM keeps Excel from mangling UTF-8 domain names.
-      downloadText(`domains-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
+      // The server already prefixes a UTF-8 BOM for Excel compatibility.
+      downloadText(`domains-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv;charset=utf-8');
     }
   });
   return (
@@ -80,7 +80,7 @@ export function DomainsPage(): JSX.Element {
       {query.data?.errors?.length ? <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-100">部分账号拉取失败：{query.data.errors.map((e) => `${e.accountName}: ${e.error}`).join('；')}</div> : null}
       <Card>
         <CardContent className="p-0">
-          {query.isLoading ? <div className="p-6 text-sm text-muted-foreground">正在加载域名...</div> : filtered.length === 0 ? <div className="p-6"><EmptyState title={query.data?.domains.length ? '没有匹配的域名' : '暂无域名'} description={query.data?.domains.length ? '请调整筛选条件后重试。' : '请先添加并启用 DNS 平台 API 账号。'} /></div> : (
+          {query.isLoading ? <div className="p-6 text-sm text-muted-foreground">正在加载域名...</div> : query.error ? <div className="p-6 text-sm text-red-600 dark:text-red-400">域名列表加载失败，请稍后重试。</div> : filtered.length === 0 ? <div className="p-6"><EmptyState title={query.data?.domains.length ? '没有匹配的域名' : '暂无域名'} description={query.data?.domains.length ? '请调整筛选条件后重试。' : '请先添加并启用 DNS 平台 API 账号。'} /></div> : (
             <Table>
               <THead><TR><TH>域名</TH><TH>平台</TH><TH>账号/分组</TH><TH>状态</TH><TH>到期时间</TH><TH>剩余</TH><TH>记录</TH></TR></THead>
               <TBody>

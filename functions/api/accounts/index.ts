@@ -1,19 +1,22 @@
 import { requireAuth, requireSecondVerification } from '../../_shared/auth';
 import { encryptJson } from '../../_shared/crypto';
-import { decryptAccountConfig, groupExists, listAccountRows, toPublicAccount } from '../../_shared/db';
+import { accountNameExists, decryptAccountConfig, groupExists, listAccountRows, toPublicAccount } from '../../_shared/db';
 import { logOperation } from '../../_shared/logger';
 import { errorResponse, jsonResponse } from '../../_shared/response';
 import { createAccountSchema } from '../../_shared/validators';
 import { adapterForAccount } from '../../_shared/platforms/factory';
 import { reservePlatformRequest } from '../../_shared/rate-limit';
 import { buildAccountConfig } from '../../_shared/account-config';
+import { getPlatformDescriptor, platformRateLimit } from '../../../shared/platform-registry';
 import type { ApiAccountConfig, ApiAccountRow, Env } from '../../_shared/types';
 
 async function updateCheckStatus(env: Env, row: ApiAccountRow, config: ApiAccountConfig): Promise<void> {
   const adapter = adapterForAccount(row);
-  await reservePlatformRequest(env, row.id, adapter.rateLimit.accountWindowLimit, adapter.rateLimit.windowSeconds);
+  const supportsDomainPagination = Boolean(getPlatformDescriptor(row.platform)?.capabilities.domainPagination);
+  const rateLimit = platformRateLimit(row.platform);
+  await reservePlatformRequest(env, row.id, rateLimit.accountWindowLimit, rateLimit.windowSeconds);
   try {
-    await adapter.listDomains({ platform: row.platform, config }, { page: 1, size: 1 });
+    await adapter.listDomains({ platform: row.platform, config }, supportsDomainPagination ? { page: 1, size: 1 } : undefined);
     await env.DB.prepare('UPDATE api_accounts SET last_check_at = ?, last_check_status = ?, last_error = NULL WHERE id = ?')
       .bind(new Date().toISOString(), 'success', row.id)
       .run();
@@ -30,7 +33,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const rows = await listAccountRows(env);
-  const accounts = await Promise.all(rows.map(async (row) => toPublicAccount(row, await decryptAccountConfig(env, row))));
+  const accounts = await Promise.all(rows.map(async (row) => {
+    try {
+      return toPublicAccount(row, await decryptAccountConfig(env, row));
+    } catch {
+      // One row with a key-rotation/corruption problem must not hide every account.
+      return {
+        ...toPublicAccount(row),
+        lastError: row.last_error ?? '凭证无法解密，请重新录入该账号'
+      };
+    }
+  }));
   return jsonResponse({ accounts });
 };
 
@@ -41,6 +54,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (input.groupId && !(await groupExists(env, input.groupId))) {
     return errorResponse('所选分组不存在', 400, 'invalid_group');
   }
+  if (await accountNameExists(env, input.platform, input.name)) {
+    return errorResponse('同平台下已存在同名账号', 409, 'account_name_conflict');
+  }
   const second = await requireSecondVerification(input.verifyPassword, env);
   if (second) return second;
 
@@ -49,10 +65,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const encrypted = await encryptJson(config, env.ENCRYPTION_KEY);
   const result = await env.DB.prepare(
     `INSERT INTO api_accounts (platform, name, group_id, encrypted_config_json, enabled)
-     VALUES (?, ?, ?, ?, ?)`
+     SELECT ?, ?, ?, ?, ?
+     WHERE NOT EXISTS (
+       SELECT 1 FROM api_accounts WHERE platform = ? AND name = ?
+     )`
   )
-    .bind(input.platform, input.name, input.groupId ?? null, encrypted, input.enabled ? 1 : 0)
+    .bind(input.platform, input.name, input.groupId ?? null, encrypted, input.enabled ? 1 : 0, input.platform, input.name)
     .run();
+  if (!result.meta.changes) return errorResponse('同平台下已存在同名账号', 409, 'account_name_conflict');
   const id = Number(result.meta.last_row_id);
   const row = await env.DB.prepare(
     `SELECT a.*, g.name AS group_name, g.color AS group_color

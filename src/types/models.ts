@@ -65,6 +65,7 @@ export interface UnifiedRecord {
   ttl: number;
   priority: number | null;
   remark: string | null;
+  proxied: boolean | null;
   status: 'active' | 'paused';
   updatedAt: string | null;
   raw: unknown;

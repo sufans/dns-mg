@@ -113,6 +113,8 @@ export function GroupsPage(): JSX.Element {
           {groups.error ? <div className="border-b border-red-500/20 p-4 text-sm text-red-600 dark:text-red-400">分组加载失败：{groups.error.message}</div> : null}
           {groups.isLoading ? (
             <div className="p-6 text-sm text-muted-foreground">正在加载分组...</div>
+          ) : groups.error ? (
+            <div className="p-6 text-sm text-red-600 dark:text-red-400">分组加载失败，请稍后重试。</div>
           ) : (groups.data?.groups ?? []).length === 0 ? (
             <div className="p-6"><EmptyState title="暂无分组" description="创建分组后可在 API 账号中归类。" /></div>
           ) : (

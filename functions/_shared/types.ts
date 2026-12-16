@@ -23,11 +23,7 @@ export interface AuthContext {
   exp: number;
 }
 
-export interface ApiAccountConfig {
-  apiKey?: string;
-  apiSecret?: string;
-  username?: string;
-}
+export type ApiAccountConfig = Record<string, string>;
 
 export interface ApiAccountRow {
   id: number;
@@ -92,6 +88,7 @@ export interface UnifiedRecord {
   ttl: number;
   priority: number | null;
   remark: string | null;
+  proxied: boolean | null;
   status: 'active' | 'paused';
   updatedAt: string | null;
   raw: unknown;
@@ -105,6 +102,7 @@ export interface DnsRecordInput {
   ttl: number;
   priority?: number | null;
   remark?: string | null;
+  proxied?: boolean | null;
 }
 
 export interface AdapterCredentials {
@@ -121,11 +119,6 @@ export interface AdapterListOptions {
 
 export interface DNSPlatformAdapter {
   platform: DNSPlatform;
-  rateLimit: {
-    accountWindowLimit: number;
-    ipWindowLimit?: number;
-    windowSeconds: number;
-  };
   listDomains(credentials: AdapterCredentials, options?: AdapterListOptions): Promise<UnifiedDomain[]>;
   getDomain(credentials: AdapterCredentials, domainId: string): Promise<UnifiedDomain>;
   listRecords(

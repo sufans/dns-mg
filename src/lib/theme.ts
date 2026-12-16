@@ -79,6 +79,14 @@ if (typeof window !== 'undefined') {
     applyTheme('system');
     emit();
   });
+
+  // Keep tabs in sync when one tab changes the explicit theme.
+  window.addEventListener('storage', (event) => {
+    if (event.key !== STORAGE_KEY) return;
+    currentMode = isThemeMode(event.newValue) ? event.newValue : 'system';
+    applyTheme(currentMode);
+    emit();
+  });
 }
 
 /** React binding for the theme; keeps <html> and every consumer in sync. */

@@ -27,9 +27,9 @@
 - `functions/_shared/cookies.ts`：按协议选择 `__Host-dns_session` / `dns_session`。
 - `functions/_shared/crypto.ts`：AES-GCM 加密 API 凭证。
 - `functions/_shared/rate-limit.ts`：`IP + 用户名` 登录锁定、平台配额原子计数。
-- `functions/_shared/fetcher.ts`：上游请求封装、超时、重试、主机白名单。
+- `functions/_shared/fetcher.ts`：上游请求封装、超时、安全重试、主机/端口白名单。
 - `functions/_shared/errors.ts`：统一异常类型与 JSON 错误映射，避免未捕获异常返回非 JSON 500。
-- `functions/_shared/list-all.ts`：分页拉取全量域名。
+- `functions/_shared/list-all.ts`：分页拉取全量域名与支持分页的解析记录。
 - `functions/api/*`：REST 接口。
 - `src/lib/cache.ts`：账号、分组、域名与详情查询的集中失效策略。
 - `src/lib/theme.ts`：主题状态（浅色 / 深色 / 跟随系统）。
@@ -55,6 +55,6 @@ npm run pages:dev
 ## 已知边界
 
 - 单管理员模型：禁用上游 API 账号不会使当前管理员会话失效，强制下线需更换 `JWT_SECRET`。
-- 记录暂停/启用与官方批量操作仅 DNSNEKO 支持。
+- 记录暂停/启用与官方批量操作仅 DNSNEKO 支持；GLEAM 的主机名和 TTL 由平台决定，但支持代理开关。
 - 新增平台必须先更新 `shared/platform-registry.ts`，再实现适配器；注册表契约测试会检查每个平台描述是否完整。
 - 上游真实 API 需要自备账号验证；自动化测试使用 mock 适配器。

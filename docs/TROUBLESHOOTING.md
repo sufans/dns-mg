@@ -68,6 +68,8 @@ npx wrangler d1 execute dns_manager --remote --file=d1/schema.sql
 
 DNSHE 与 GLEAM 当前只支持单条增删改查；DNSNEKO 提供官方批量暂停/删除/TTL/线路接口。本项目对 DNSHE/GLEAM 保留逐条操作路径，对 DNSNEKO 走官方批量接口，因此详情页的暂停/启用按钮只在 DNSNEKO 账号下出现。
 
+GLEAM 的主机名由子域名决定，TTL 由平台自动选择，因此详情页不会显示这两个输入框；它提供“启用服务商代理”开关。若直接调用 API 发送这些字段，平台适配器会忽略不支持字段。
+
 ## 新增平台后页面或请求不一致
 
 1. 确认 `shared/platform-registry.ts` 已增加 descriptor，并包含凭证字段、主机、限流、记录类型和能力。

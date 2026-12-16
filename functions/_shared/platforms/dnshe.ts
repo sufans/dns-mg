@@ -127,6 +127,7 @@ function mapRecord(record: DnsheRecord, domainId: string): UnifiedRecord {
     ttl: Number(record.ttl ?? 600),
     priority: record.priority ?? null,
     remark: null,
+    proxied: null,
     status: record.status === 'suspended' || record.status === 'paused' ? 'paused' : 'active',
     updatedAt: record.updated_at ?? record.created_at ?? null,
     raw: record
@@ -141,7 +142,6 @@ async function request<T extends DnsheBaseResponse>(credentials: AdapterCredenti
 export function createDnsheAdapter(accountMeta: { id: number; name: string; groupId: number | null; groupName: string | null; groupColor: string | null }): DNSPlatformAdapter {
   return {
     platform: 'dnshe',
-    rateLimit: { accountWindowLimit: 55, windowSeconds: 60 },
     async listDomains(credentials, options: AdapterListOptions = {}) {
       const payload = await request<DnsheListResponse>(
         credentials,
