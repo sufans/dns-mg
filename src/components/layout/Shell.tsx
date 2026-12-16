@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Activity, Database, FileClock, FolderTree, HardDriveDownload, LayoutDashboard, LogOut, Menu, MoonStar, Settings, Shield, Sun, UploadCloud, X } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import { api } from '../../lib/api';
+import { clearAuthCache } from '../../lib/cache';
 import { navigate } from '../../lib/router';
 import { useTheme } from '../../lib/theme';
 import { cn } from '../../lib/utils';
@@ -23,7 +24,10 @@ export function Shell({ children, path }: { children: React.ReactNode; path: str
   const { resolved, toggle } = useTheme();
   const logout = useMutation({
     mutationFn: () => api.post('/api/auth/logout'),
-    onSettled: () => navigate('/login')
+    onSettled: () => {
+      clearAuthCache();
+      navigate('/login', { replace: true });
+    }
   });
   function go(target: string): void {
     navigate(target);

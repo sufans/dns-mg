@@ -1,4 +1,6 @@
-export type DNSPlatform = 'dnshe' | 'dnsneko' | 'gleam';
+import type { PlatformId } from '../../shared/platform-registry';
+
+export type DNSPlatform = PlatformId;
 
 export interface Env {
   DB: D1Database;

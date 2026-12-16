@@ -14,7 +14,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const payload = {
     version: 1,
     exportedAt: new Date().toISOString(),
-    groups: groups.results ?? [],
+    groups: (groups.results ?? []).map((group) => {
+      const row = group as { id?: number; name?: string; color?: string };
+      return { sourceId: row.id, name: row.name, color: row.color };
+    }),
     accounts: accounts.map((row) => ({
       platform: row.platform,
       name: row.name,

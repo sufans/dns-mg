@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["@cloudflare/workers-types"]
   },
-  "include": ["functions/**/*.ts", "src/types/cloudflare-email.d.ts"]
+  "include": ["functions/**/*.ts", "shared/**/*.ts", "src/types/cloudflare-email.d.ts"]
 }

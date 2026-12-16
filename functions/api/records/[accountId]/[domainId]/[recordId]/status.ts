@@ -4,15 +4,18 @@ import { logOperation } from '../../../../../_shared/logger';
 import { adapterForAccount } from '../../../../../_shared/platforms/factory';
 import { reservePlatformRequest } from '../../../../../_shared/rate-limit';
 import { errorResponse, jsonResponse, notFound } from '../../../../../_shared/response';
+import { positiveInteger } from '../../../../../_shared/request';
+import { recordStatusSchema } from '../../../../../_shared/validators';
 import type { Env } from '../../../../../_shared/types';
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }) => {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
-  const accountId = Number(params.accountId);
+  const accountId = positiveInteger(params.accountId);
+  if (!accountId) return errorResponse('账号 ID 无效', 400, 'invalid_id');
   const domainId = String(params.domainId);
   const recordId = String(params.recordId);
-  const body = (await request.json()) as { enabled?: boolean };
+  const body = recordStatusSchema.parse(await request.json());
   const account = await getDecryptedAccount(env, accountId);
   if (!account || !account.row.enabled) return notFound();
   const adapter = adapterForAccount(account.row);

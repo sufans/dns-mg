@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { PLATFORM_IDS } from '../../shared/platform-registry';
 
-export const dnsPlatformSchema = z.enum(['dnshe', 'dnsneko', 'gleam']);
+export const dnsPlatformSchema = z.enum(PLATFORM_IDS);
 
 export const loginSchema = z.object({
   username: z.string().min(1).max(64),
@@ -10,12 +11,6 @@ export const loginSchema = z.object({
 export const secondVerifySchema = z.object({
   password: z.string().min(1).max(256)
 });
-
-export const accountCredentialSchema = z.union([
-  z.object({ platform: z.literal('dnshe'), apiKey: z.string().min(8).max(256), apiSecret: z.string().min(8).max(512) }),
-  z.object({ platform: z.literal('dnsneko'), username: z.string().min(1).max(128), apiKey: z.string().min(8).max(512) }),
-  z.object({ platform: z.literal('gleam'), apiKey: z.string().min(8).max(512) })
-]);
 
 export const createAccountSchema = z.object({
   platform: dnsPlatformSchema,
@@ -55,6 +50,12 @@ export const batchRecordSchema = z.object({
   operation: z.enum(['delete', 'status', 'ttl', 'line']),
   ids: z.array(z.string().min(1).max(128)).min(1).max(100),
   value: z.union([z.string(), z.number(), z.boolean()]).optional()
+});
+
+export const recordStatusSchema = z.object({ enabled: z.boolean() });
+
+export const domainCacheRefreshSchema = z.object({
+  accountId: z.number().int().positive().optional()
 });
 
 export const settingsSchema = z.object({

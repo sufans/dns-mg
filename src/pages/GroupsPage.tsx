@@ -11,7 +11,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { TD, TH, TR, TBody, THead, Table } from '../components/ui/table';
 import { api } from '../lib/api';
-import { queryClient } from '../lib/query';
+import { invalidateGroupData } from '../lib/cache';
 import type { ApiGroup } from '../types/models';
 
 const DEFAULT_COLOR = '#6366f1';
@@ -36,7 +36,7 @@ export function GroupsPage(): JSX.Element {
       : api.put(`/api/groups/${editingId}`, { name: name.trim(), color })),
     onSuccess: async () => {
       reset();
-      await queryClient.invalidateQueries({ queryKey: ['groups'] });
+      await invalidateGroupData();
     }
   });
 
@@ -45,8 +45,7 @@ export function GroupsPage(): JSX.Element {
     onSuccess: async () => {
       setPendingDelete(null);
       reset();
-      await queryClient.invalidateQueries({ queryKey: ['groups'] });
-      await queryClient.invalidateQueries({ queryKey: ['accounts'] });
+      await invalidateGroupData();
     }
   });
 
@@ -111,6 +110,7 @@ export function GroupsPage(): JSX.Element {
 
       <Card>
         <CardContent className="p-0">
+          {groups.error ? <div className="border-b border-red-500/20 p-4 text-sm text-red-600 dark:text-red-400">分组加载失败：{groups.error.message}</div> : null}
           {groups.isLoading ? (
             <div className="p-6 text-sm text-muted-foreground">正在加载分组...</div>
           ) : (groups.data?.groups ?? []).length === 0 ? (

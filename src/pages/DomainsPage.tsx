@@ -10,9 +10,10 @@ import { Select } from '../components/ui/select';
 import { TD, TH, TR, TBody, THead, Table } from '../components/ui/table';
 import { api } from '../lib/api';
 import { navigate } from '../lib/router';
-import { queryClient } from '../lib/query';
+import { invalidateDomainData } from '../lib/cache';
 import { downloadText, expiryTone, formatDate } from '../lib/utils';
 import type { DNSPlatform, UnifiedDomain } from '../types/models';
+import { PLATFORM_OPTIONS } from '../../shared/platform-registry';
 
 export function DomainsPage(): JSX.Element {
   const [keyword, setKeyword] = useState('');
@@ -21,7 +22,7 @@ export function DomainsPage(): JSX.Element {
   const query = useQuery({ queryKey: ['domains'], queryFn: () => api.get<{ domains: UnifiedDomain[]; errors: Array<{ accountName: string; error: string }> }>('/api/domains') });
   const refresh = useMutation({
     mutationFn: () => api.post('/api/domains/refresh'),
-    onSuccess: async () => queryClient.invalidateQueries({ queryKey: ['domains'] })
+    onSuccess: async () => invalidateDomainData()
   });
   const filtered = useMemo(() => {
     return (query.data?.domains ?? []).filter((domain) => {
@@ -63,9 +64,7 @@ export function DomainsPage(): JSX.Element {
           </div>
           <Select value={platform} onChange={(event) => setPlatform(event.target.value as DNSPlatform | 'all')}>
             <option value="all">全部平台</option>
-            <option value="dnshe">DNSHE</option>
-            <option value="dnsneko">DNSNEKO</option>
-            <option value="gleam">GLEAM</option>
+            {PLATFORM_OPTIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </Select>
           <Select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}>
             <option value="all">全部状态</option>

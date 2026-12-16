@@ -2,6 +2,21 @@ import { createDnsheAdapter } from './dnshe';
 import { createDnsNekoAdapter } from './dnsneko';
 import { createGleamAdapter } from './gleam';
 import type { ApiAccountRow, DNSPlatformAdapter } from '../types';
+import type { PlatformId } from '../../../shared/platform-registry';
+
+type AccountMeta = {
+  id: number;
+  name: string;
+  groupId: number | null;
+  groupName: string | null;
+  groupColor: string | null;
+};
+
+const ADAPTER_FACTORIES: Record<PlatformId, (meta: AccountMeta) => DNSPlatformAdapter> = {
+  dnshe: createDnsheAdapter,
+  dnsneko: createDnsNekoAdapter,
+  gleam: createGleamAdapter
+};
 
 export function adapterForAccount(row: ApiAccountRow): DNSPlatformAdapter {
   const meta = {
@@ -11,8 +26,7 @@ export function adapterForAccount(row: ApiAccountRow): DNSPlatformAdapter {
     groupName: row.group_name,
     groupColor: row.group_color
   };
-  if (row.platform === 'dnshe') return createDnsheAdapter(meta);
-  if (row.platform === 'dnsneko') return createDnsNekoAdapter(meta);
-  if (row.platform === 'gleam') return createGleamAdapter(meta);
-  throw new Error(`Unsupported platform: ${row.platform}`);
+  const createAdapter = ADAPTER_FACTORIES[row.platform];
+  if (!createAdapter) throw new Error(`Unsupported platform: ${row.platform}`);
+  return createAdapter(meta);
 }

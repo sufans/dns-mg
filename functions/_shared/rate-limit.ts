@@ -1,4 +1,5 @@
 import type { Env } from './types';
+import { RateLimitedError } from './errors';
 
 const LOCK_SECONDS = 15 * 60;
 const MAX_FAILS = 5;
@@ -80,7 +81,7 @@ export async function reservePlatformRequest(env: Env, accountId: number, limit:
     .bind(accountId, bucket, resetAt, now, limit)
     .first<{ request_count: number }>();
   if (!row) {
-    throw new Error(`平台账号限流中，请在 ${Math.max(resetAt - now, 1)} 秒后重试`);
+    throw new RateLimitedError(Math.max(resetAt - now, 1));
   }
 }
 

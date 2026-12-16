@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { EmptyState } from '../components/ui/empty';
 import { TD, TH, TR, TBody, THead, Table } from '../components/ui/table';
 import { api } from '../lib/api';
-import { queryClient } from '../lib/query';
+import { invalidateDomainData } from '../lib/cache';
 import { expiryTone, formatDate } from '../lib/utils';
 import type { AppSettings, PublicApiAccount, UnifiedDomain } from '../types/models';
 
@@ -27,7 +27,7 @@ export function DashboardPage(): JSX.Element {
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => api.get<{ accounts: PublicApiAccount[] }>('/api/accounts') });
   const refresh = useMutation({
     mutationFn: () => api.post('/api/domains/refresh'),
-    onSuccess: async () => queryClient.invalidateQueries({ queryKey: ['domains'] })
+    onSuccess: async () => invalidateDomainData()
   });
 
   const list = domains.data?.domains ?? [];

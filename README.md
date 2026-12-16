@@ -22,7 +22,7 @@
                                                        │
 ┌──────────────────────────────────────────────────────┼──────┐
 │              Cloudflare Pages Functions (后端)         │      │
-│  functions/_middleware.ts  ← 全局安全头 / CORS         │      │
+│  functions/_middleware.ts  ← 安全头 / 统一异常映射       │      │
 │  functions/api/                                        │      │
 │    auth/login.ts  logout.ts  me.ts  refresh.ts         │      │
 │    accounts/     domains/     records/                 │      │
@@ -36,11 +36,13 @@
 │    cookies.ts    HttpOnly Session + CSRF Cookie         │      │
 │    db.ts         账号解密 / 脱敏 / D1 查询封装           │      │
 │    fetcher.ts    上游 API 请求 + 自动重试                │      │
+│    errors.ts     API 异常类型 + JSON 错误映射            │      │
 │    rate-limit.ts 登录失败锁定 + 平台 API 限流             │      │
 │    logger.ts     操作审计日志                            │      │
 │    validators.ts Zod 输入校验                            │      │
 │    response.ts   统一 API 响应格式 + 安全头               │      │
 │    domain-cache.ts  域名列表缓存                         │      │
+│  shared/platform-registry.ts  平台能力单一事实源         │      │
 │                                                       │      │
 │    platforms/     ← 上游 DNS 平台适配器                  │      │
 │      dnshe.ts    DNSHE V2 API (X-API-Key/Secret)       │      │
@@ -343,7 +345,7 @@ cloudflare-dns-manager/
 
 所有上游 API 调用均在 Cloudflare Pages Functions 端完成，浏览器不会接触上游 API 密钥。
 
-`functions/_shared/fetcher.ts` 维护出口主机白名单，只允许上述三个域名。新增平台时必须同步更新白名单，否则请求会被拒绝。
+出口主机白名单由 `shared/platform-registry.ts` 自动派生。该注册表同时定义凭证字段、限流、记录类型与平台能力，前端表单和后端校验读取同一份数据，避免新增平台时漏改页面或白名单。
 
 ### 限流参数
 
@@ -366,6 +368,8 @@ cloudflare-dns-manager/
 界面会按平台隐藏不支持的操作按钮；直接调用不支持的接口会返回 `400 unsupported_operation`。
 
 域名详情页的批量操作对所有平台可用：DNSNEKO 走官方批量接口（一次请求），DNSHE / GLEAM 由前端按并发 2 逐条执行并汇总成功数与失败原因，避免一次性打满上游配额。
+
+新增平台的标准入口见 `docs/PLATFORM_ADAPTER.md`：注册表增加 descriptor，新增一个适配器文件，在 `factory.ts` 查表注册，再补契约测试即可；凭证表单、筛选选项、能力按钮和 SSRF 白名单会由注册表驱动。
 
 ## 本地开发
 

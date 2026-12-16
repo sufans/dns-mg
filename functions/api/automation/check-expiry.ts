@@ -82,6 +82,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
   }
 
-  const emailStatus = settings.enabled && watched.length > 0 ? await sendReminder(env, watched) : 'skipped';
+  let emailStatus = 'skipped';
+  if (settings.enabled && watched.length > 0) {
+    try {
+      emailStatus = await sendReminder(env, watched);
+    } catch (error) {
+      console.error('[check-expiry] failed to send reminder email', error);
+      emailStatus = 'failed';
+    }
+  }
   return jsonResponse({ checkedAt: new Date().toISOString(), matched: watched, errors, emailStatus });
 };

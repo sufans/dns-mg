@@ -9,6 +9,24 @@ async function readSettings(env: Env): Promise<Record<string, string>> {
   return Object.fromEntries((results ?? []).map((row) => [row.key, row.value]));
 }
 
+async function readSettingsDto(env: Env) {
+  const raw = await readSettings(env);
+  const theme = raw.theme === 'dark' || raw.theme === 'light' || raw.theme === 'system' ? raw.theme : 'system';
+  const refresh = Number(raw.refreshIntervalMinutes);
+  const retention = Number(raw.logRetentionDays ?? env.LOG_RETENTION_DAYS);
+  const reminderDays = (raw.emailReminderDays ?? '30,7,0')
+    .split(',')
+    .map(Number)
+    .filter((value) => Number.isInteger(value) && value >= 0 && value <= 365);
+  return {
+    theme,
+    refreshIntervalMinutes: Number.isInteger(refresh) && refresh >= 15 && refresh <= 1440 ? refresh : 60,
+    emailReminderEnabled: raw.emailReminderEnabled === 'true',
+    emailReminderDays: reminderDays.length > 0 ? reminderDays.slice(0, 10) : [30, 7, 0],
+    logRetentionDays: Number.isInteger(retention) && retention >= 7 && retention <= 3650 ? retention : 90
+  };
+}
+
 function serialize(value: unknown): string {
   if (Array.isArray(value)) return value.join(',');
   if (typeof value === 'boolean') return String(value);
@@ -18,16 +36,7 @@ function serialize(value: unknown): string {
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
-  const raw = await readSettings(env);
-  return jsonResponse({
-    settings: {
-      theme: raw.theme ?? 'system',
-      refreshIntervalMinutes: Number(raw.refreshIntervalMinutes ?? 60),
-      emailReminderEnabled: raw.emailReminderEnabled === 'true',
-      emailReminderDays: (raw.emailReminderDays ?? '30,7,0').split(',').filter(Boolean).map(Number),
-      logRetentionDays: Number(raw.logRetentionDays ?? env.LOG_RETENTION_DAYS ?? 90)
-    }
-  });
+  return jsonResponse({ settings: await readSettingsDto(env) });
 };
 
 export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
@@ -43,5 +52,5 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
       .run();
   }
   await logOperation(env, request, auth, { action: 'settings.update', targetType: 'settings', detail: input, success: true });
-  return jsonResponse({ settings: await readSettings(env) });
+  return jsonResponse({ settings: await readSettingsDto(env) });
 };

@@ -18,11 +18,16 @@
 
 | HTTP | 典型 `code` | 含义 |
 |------|-------------|------|
-| 400 | `unsupported_operation` / `unsupported_batch_operation` | 当前平台不支持该能力 |
+| 400 | `validation_error` / `invalid_json` / `invalid_id` / `invalid_credentials` | 输入、JSON、ID 或凭证格式不合法 |
+| 400 | `unsupported_operation` / `unsupported_batch_operation` / `unsupported_record_type` | 当前平台不支持该能力或记录类型 |
 | 401 | `unauthorized` | 会话失效，需要重新登录 |
 | 403 | `csrf_failed` / `csrf_origin_failed` / `second_verification_failed` | CSRF 或二次密码校验失败 |
-| 429 | `login_locked` | 登录失败次数超限，账号被临时锁定 15 分钟 |
-| 500 | `internal_error` | 未预期异常，响应含 `requestId` 便于排查 |
+| 409 | `group_name_conflict` | 分组名称重复 |
+| 429 | `login_locked` / `platform_rate_limited` | 登录锁定或平台账号配额耗尽；后者带 `Retry-After` |
+| 502 | `connection_check_failed` / `upstream_error` | 上游连接或凭证失败，不会被误判为面板会话 401 |
+| 500 | `internal_error` | 未预期异常；中间件统一返回 JSON，响应含 `requestId` |
+
+所有请求体都由 Zod 或显式分支校验。未捕获的 `ZodError`、非法 JSON、平台限流和通用内部异常由 `functions/_middleware.ts` 统一转换，接口不再返回 HTML 形式的 500。
 
 ## Auth
 
