@@ -3,10 +3,12 @@ import { useState } from 'react';
 import { Activity, Database, FileClock, FolderTree, HardDriveDownload, LayoutDashboard, LogOut, Menu, MoonStar, Settings, Shield, Sun, UploadCloud, X } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import { api } from '../../lib/api';
+import { clearAuthCache } from '../../lib/cache';
 import { navigate } from '../../lib/router';
 import { useTheme } from '../../lib/theme';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
+import { PLATFORM_OPTIONS } from '../../../shared/platform-registry';
 
 const nav = [
   { path: '/', label: '仪表盘', icon: LayoutDashboard },
@@ -17,13 +19,17 @@ const nav = [
   { path: '/backup', label: '备份恢复', icon: HardDriveDownload },
   { path: '/settings', label: '系统设置', icon: Settings }
 ];
+const platformSummary = PLATFORM_OPTIONS.map((platform) => platform.label).join(' / ');
 
 export function Shell({ children, path }: { children: React.ReactNode; path: string }): JSX.Element {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { resolved, toggle } = useTheme();
   const logout = useMutation({
     mutationFn: () => api.post('/api/auth/logout'),
-    onSettled: () => navigate('/login')
+    onSettled: () => {
+      clearAuthCache();
+      navigate('/login', { replace: true });
+    }
   });
   function go(target: string): void {
     navigate(target);
@@ -32,7 +38,7 @@ export function Shell({ children, path }: { children: React.ReactNode; path: str
   const navList = (
     <nav className="space-y-1">
       {nav.map((item) => {
-        const active = path === item.path || (item.path !== '/' && path.startsWith(item.path));
+        const active = path === item.path || (item.path !== '/' && path.startsWith(`${item.path}/`));
         const Icon = item.icon;
         return (
           <button
@@ -95,7 +101,7 @@ export function Shell({ children, path }: { children: React.ReactNode; path: str
               </Button>
               <div>
                 <div className="text-sm text-muted-foreground">单管理员安全控制台</div>
-                <div className="font-medium">DNSHE / DNSNEKO / GLEAM 统一管理</div>
+                <div className="font-medium">{platformSummary} 统一管理</div>
               </div>
             </div>
             <div className="flex items-center gap-2">

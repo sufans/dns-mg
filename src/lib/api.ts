@@ -1,5 +1,6 @@
 import type { ApiEnvelope } from '../types/models';
 import { navigate } from './router';
+import { clearAuthCache } from './cache';
 
 export class ApiError extends Error {
   constructor(
@@ -37,7 +38,10 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (!response.ok || !envelope?.ok) {
     // Navigate through the router so the SPA re-renders; a bare replaceState
     // would change the URL but leave the app showing the previous (blank) view.
-    if (response.status === 401 && location.pathname !== '/login') navigate('/login');
+    if (response.status === 401) {
+      clearAuthCache();
+      if (location.pathname !== '/login') navigate('/login', { replace: true });
+    }
     throw new ApiError(
       envelope?.error ?? `请求失败（HTTP ${response.status}）`,
       response.status,

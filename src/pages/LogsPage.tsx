@@ -32,6 +32,8 @@ export function LogsPage(): JSX.Element {
         <CardContent className="p-0">
           {query.isLoading ? (
             <div className="p-6 text-sm text-muted-foreground">正在加载日志...</div>
+          ) : query.error ? (
+            <div className="p-6 text-sm text-red-600 dark:text-red-400">日志加载失败，请稍后重试。</div>
           ) : logs.length === 0 ? (
             <div className="p-6"><EmptyState title="暂无日志" description="管理员操作记录会显示在这里。" /></div>
           ) : (

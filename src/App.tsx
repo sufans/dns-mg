@@ -19,7 +19,7 @@ const domainDetailPattern = /^\/domains\/(?<accountId>[^/]+)\/(?<domainId>[^/]+)
 function Protected({ children, path }: { children: React.ReactNode; path: string }): JSX.Element {
   const auth = useAuth();
   useEffect(() => {
-    if (!auth.isLoading && !auth.isAuthenticated) navigate('/login');
+    if (!auth.isLoading && !auth.isAuthenticated) navigate('/login', { replace: true });
   }, [auth.isLoading, auth.isAuthenticated]);
   if (auth.isLoading) return <div className="flex min-h-screen items-center justify-center bg-background text-muted-foreground">加载认证状态...</div>;
   if (!auth.isAuthenticated) return <div className="flex min-h-screen items-center justify-center bg-background text-muted-foreground">正在跳转到登录页...</div>;
@@ -28,7 +28,7 @@ function Protected({ children, path }: { children: React.ReactNode; path: string
 
 export function App(): JSX.Element {
   const fullPath = usePath();
-  const path = fullPath.split('?')[0];
+  const path = fullPath.split(/[?#]/)[0];
   const params = useRouteParams(domainDetailPattern, path);
   if (path === '/login') return <LoginPage />;
   let page: JSX.Element;

@@ -34,6 +34,8 @@ describe('jwt', () => {
   it('rejects malformed tokens', async () => {
     expect(await verifyJwt('not-a-jwt', secret)).toBeNull();
     expect(await verifyJwt('a.b', secret)).toBeNull();
+    expect(await verifyJwt('a.%E0%A4%A.c', secret)).toBeNull();
+    expect(await verifyJwt(`${btoa('{}')}.${btoa('not-json')}.${btoa('bad')}`, secret)).toBeNull();
   });
 
   it('produces unique random tokens', () => {

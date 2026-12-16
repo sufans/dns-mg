@@ -1,19 +1,15 @@
-# DNS 平台插件开发模板
+# DNS 平台接入模板
 
-生产运行的适配器位于 `functions/_shared/platforms/`，前端目录保留接口与类型模板，便于新增平台时保持一致模型。
+生产适配器位于 `functions/_shared/platforms/`。平台 ID、凭证字段、主机、限流、记录类型和能力已统一放在 `shared/platform-registry.ts`，本目录只保留前端可参考的统一模型和可选能力签名。
 
-新增平台步骤：
+凭证字段使用开放的 `Record<string, string>`，新增平台可以声明新的 key，不需要修改账号表单结构。记录字段能力包括 `recordName`、`recordTtl`、`recordProxied`、`recordPagination`、`recordStatus`、`recordLine`、`recordPriority`、`recordRemark` 和 `typeLockedOnUpdate`。
 
-1. 在 D1 `api_accounts.platform` CHECK 中加入新平台标识。
-2. 在 `functions/_shared/types.ts` 扩展 `DNSPlatform`。
-3. 在 `functions/_shared/platforms/` 新增适配器，实现 `DNSPlatformAdapter`。
-4. 在 `factory.ts` 注册新适配器。
-5. 在前端账号表单中加入该平台凭证字段。
-6. 用 Zod 为请求体与响应做双向校验。
+新增平台时按以下顺序操作：
 
-所有平台适配器都必须：
+1. 在 `shared/platform-registry.ts` 增加 `PLATFORM_IDS` 和 descriptor。
+2. 在 `functions/_shared/platforms/` 新增适配器。
+3. 在 `functions/_shared/platforms/factory.ts` 的 `ADAPTER_FACTORIES` 注册。
+4. 增加注册表测试和适配器契约测试。
+5. 更新 `docs/PLATFORM_ADAPTER.md`。
 
-- 只在 Pages Functions 端调用上游 API。
-- 不把 API Key、Secret 或 Username 返回给浏览器。
-- 显式定义限流窗口，接入 D1 `api_rate_limits`。
-- 把上游响应转换为统一 `UnifiedDomain` 与 `UnifiedRecord`。
+不要在前端页面写死 `platform === '...'`。凭证输入、筛选选项和记录能力按钮都应读取 `PLATFORM_OPTIONS`、`getPlatformDescriptor()` 与 `capabilities`。

@@ -145,6 +145,7 @@ function mapRecord(record: GleamRecord, domainId: string): UnifiedRecord {
     ttl: record.ttl,
     priority: null,
     remark: null,
+    proxied: record.proxied,
     status: record.status === 'active' ? 'active' : 'paused',
     updatedAt: record.updated_at,
     raw: record,
@@ -162,8 +163,6 @@ export function createGleamAdapter(accountMeta: {
 }): DNSPlatformAdapter {
   return {
     platform: 'gleam',
-    rateLimit: { accountWindowLimit: 55, windowSeconds: 60 },
-
     async listDomains(credentials, options: AdapterListOptions = {}) {
       const url = new URL(`${BASE}/subdomains`);
       if (options.page) url.searchParams.set('page', String(options.page));
@@ -197,9 +196,9 @@ export function createGleamAdapter(accountMeta: {
     async createRecord(credentials, domainId, input: DnsRecordInput) {
       const body: Record<string, unknown> = {
         type: input.type,
-        content: input.value,
+        content: input.value
       };
-      if (input.ttl !== undefined && input.ttl !== 600) body.ttl = input.ttl;
+      if (input.proxied !== undefined && input.proxied !== null) body.proxied = input.proxied;
       const payload = await request<GleamRecordResponse>(
         credentials,
         `${BASE}/dns-records/${encodeURIComponent(domainId)}`,
@@ -217,8 +216,9 @@ export function createGleamAdapter(accountMeta: {
 
     async updateRecord(credentials, domainId, recordId, input) {
       const body: Record<string, unknown> = {
-        content: input.value,
+        content: input.value
       };
+      if (input.proxied !== undefined && input.proxied !== null) body.proxied = input.proxied;
       const payload = await request<GleamRecordResponse>(
         credentials,
         `${BASE}/dns-records/${encodeURIComponent(domainId)}/${encodeURIComponent(recordId)}`,

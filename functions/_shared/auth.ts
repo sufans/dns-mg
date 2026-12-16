@@ -11,12 +11,24 @@ export async function getAuthContext(request: Request, env: Env): Promise<AuthCo
   return token ? verifyJwt(token, env.JWT_SECRET) : null;
 }
 
-function sameOrigin(request: Request, origin: string | undefined): boolean {
+export function isSameOrigin(request: Request, origin: string | undefined): boolean {
   if (!origin) return true;
+  let expectedOrigin: string;
+  try {
+    expectedOrigin = new URL(origin).origin;
+  } catch {
+    return false;
+  }
   const actualOrigin = request.headers.get('Origin');
   const referer = request.headers.get('Referer');
-  if (actualOrigin && actualOrigin !== origin) return false;
-  if (!actualOrigin && referer && !referer.startsWith(origin)) return false;
+  if (actualOrigin) return actualOrigin === expectedOrigin;
+  if (referer) {
+    try {
+      return new URL(referer).origin === expectedOrigin;
+    } catch {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -25,7 +37,7 @@ export async function requireAuth(request: Request, env: Env): Promise<AuthConte
   if (!auth) return errorResponse('登录状态已失效', 401, 'unauthorized');
 
   if (!SAFE_METHODS.has(request.method)) {
-    if (!sameOrigin(request, env.APP_ORIGIN)) return errorResponse('CSRF 来源校验失败', 403, 'csrf_origin_failed');
+    if (!isSameOrigin(request, env.APP_ORIGIN)) return errorResponse('CSRF 来源校验失败', 403, 'csrf_origin_failed');
     const cookies = parseCookies(request);
     const csrfHeader = request.headers.get('X-CSRF-Token');
     if (!csrfHeader || csrfHeader !== cookies[CSRF_COOKIE] || csrfHeader !== auth.csrf) {

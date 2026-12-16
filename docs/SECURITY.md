@@ -10,7 +10,7 @@
 
 ## 登录失败锁定
 
-D1 表 `login_attempts` 按 IP 记录失败次数。5 次失败后锁定 15 分钟。
+D1 表 `login_attempts` 按 `IP + 用户名` 组合记录失败次数。5 次失败后锁定 15 分钟。
 
 ## CSRF 防护
 
@@ -40,4 +40,6 @@ API 账号配置使用 Web Crypto AES-GCM 加密，密钥来自 `ENCRYPTION_KEY`
 - **登录锁定键**：失败计数以 `IP + 用户名` 组合为键，攻击者轮换 IP 无法重置目标账号的计数；同时某个账号的失败不会连坐其他账号。
 - **Cookie 命名**：HTTPS 下使用 `__Host-dns_session`（要求 Secure、无 Domain、Path=/）；本地 HTTP 开发自动降级为 `dns_session`，否则浏览器会丢弃 Cookie 导致无法登录。
 - **上游出口白名单**：`fetcher.ts` 仅允许请求 `api005.dnshe.com`、`www.dnsneko.com`、`sld.0n.pub`，防止未来引入 SSRF 风险。新增平台时必须同步更新白名单。
+- **上游 URL 约束**：只允许 HTTPS 443，拒绝 URL 内嵌凭证、重定向到非白名单主机和非安全方法自动重试，降低 SSRF、凭证泄漏和重复写风险。
 - **平台限流**：`api_rate_limits` 使用原子 upsert 计数，单次窗口内不会超发；批量刷新/导出会按页消耗配额。
+- **登出 Cookie**：HTTPS 下同时清理 `__Host-dns_session` 与历史遗留的 `dns_session`，避免旧 Cookie 在登出后重新生效。

@@ -1,8 +1,16 @@
 import { decryptJson, maskSecret } from './crypto';
 import type { ApiAccountConfig, ApiAccountRow, Env, PublicApiAccount } from './types';
+import { getPlatformDescriptor } from '../../shared/platform-registry';
 
 export function toPublicAccount(row: ApiAccountRow, config?: ApiAccountConfig): PublicApiAccount {
-  const maskedCredential = row.platform === 'dnsneko' ? `${config?.username ?? 'unknown'} / ${maskSecret(config?.apiKey)}` : maskSecret(config?.apiKey);
+  const descriptor = getPlatformDescriptor(row.platform);
+  const maskedCredential = descriptor
+    ? descriptor.maskedCredentialKeys.map((key) => {
+      const field = descriptor.credentials.find((item) => item.key === key);
+      const value = config?.[key];
+      return field?.secret ? maskSecret(value) : value || 'unknown';
+    }).join(' / ')
+    : 'unknown';
   return {
     id: row.id,
     platform: row.platform,
@@ -37,6 +45,25 @@ export async function getAccountRow(env: Env, id: number): Promise<ApiAccountRow
   )
     .bind(id)
     .first<ApiAccountRow>();
+}
+
+export async function groupExists(env: Env, id: number): Promise<boolean> {
+  const row = await env.DB.prepare('SELECT 1 AS found FROM api_groups WHERE id = ?').bind(id).first<{ found: number }>();
+  return Boolean(row?.found);
+}
+
+export async function accountNameExists(
+  env: Env,
+  platform: string,
+  name: string,
+  excludeId?: number
+): Promise<boolean> {
+  const row = await env.DB.prepare(
+    'SELECT 1 AS found FROM api_accounts WHERE platform = ? AND name = ? AND id <> ? LIMIT 1'
+  )
+    .bind(platform, name, excludeId ?? 0)
+    .first<{ found: number }>();
+  return Boolean(row?.found);
 }
 
 export async function decryptAccountConfig(env: Env, row: Pick<ApiAccountRow, 'encrypted_config_json'>): Promise<ApiAccountConfig> {

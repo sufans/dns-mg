@@ -7,15 +7,18 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { EmptyState } from '../components/ui/empty';
 import { TD, TH, TR, TBody, THead, Table } from '../components/ui/table';
 import { api } from '../lib/api';
-import { queryClient } from '../lib/query';
+import { invalidateDomainData } from '../lib/cache';
 import { expiryTone, formatDate } from '../lib/utils';
 import type { AppSettings, PublicApiAccount, UnifiedDomain } from '../types/models';
+import { PLATFORM_OPTIONS } from '../../shared/platform-registry';
 
 interface AccountError {
   accountId: number;
   accountName: string;
   error: string;
 }
+
+const platformSummary = PLATFORM_OPTIONS.map((platform) => platform.label).join('、');
 
 export function DashboardPage(): JSX.Element {
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<{ settings: AppSettings }>('/api/settings') });
@@ -27,7 +30,7 @@ export function DashboardPage(): JSX.Element {
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => api.get<{ accounts: PublicApiAccount[] }>('/api/accounts') });
   const refresh = useMutation({
     mutationFn: () => api.post('/api/domains/refresh'),
-    onSuccess: async () => queryClient.invalidateQueries({ queryKey: ['domains'] })
+    onSuccess: async () => invalidateDomainData()
   });
 
   const list = domains.data?.domains ?? [];
@@ -41,7 +44,7 @@ export function DashboardPage(): JSX.Element {
       <div className="flex flex-col justify-between gap-3 md:flex-row md:items-end">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">仪表盘</h1>
-          <p className="mt-2 text-muted-foreground">跨 DNSHE、DNSNEKO 与 GLEAM 聚合展示域名、解析和 API 账号状态。</p>
+          <p className="mt-2 text-muted-foreground">跨 {platformSummary} 聚合展示域名、解析和 API 账号状态。</p>
         </div>
         <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending || domains.isFetching}>
           <RefreshCw className={`mr-2 h-4 w-4 ${refresh.isPending || domains.isFetching ? 'animate-spin' : ''}`} />
@@ -50,6 +53,8 @@ export function DashboardPage(): JSX.Element {
       </div>
 
       {domains.error ? <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-200">加载失败：{domains.error.message}</div> : null}
+      {refresh.error ? <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-200">刷新失败：{refresh.error.message}</div> : null}
+      {settings.error || accounts.error ? <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-100">辅助数据加载失败：{(settings.error ?? accounts.error)?.message}</div> : null}
       {errors.length ? <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-100">部分账号拉取失败：{errors.map((e) => `${e.accountName}: ${e.error}`).join('；')}</div> : null}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -64,7 +69,9 @@ export function DashboardPage(): JSX.Element {
           <CardTitle>到期风险 Top 10</CardTitle>
         </CardHeader>
         <CardContent>
-          {list.length === 0 ? (
+          {domains.error ? (
+            <EmptyState title="无法加载域名" description="请检查网络和 API 账号状态后重试。" />
+          ) : list.length === 0 ? (
             <EmptyState title="暂无域名数据" description={domains.isLoading ? '正在加载...' : '请先在 API 账号页添加并启用账号，然后点击刷新数据。'} />
           ) : (
             <Table>

@@ -15,12 +15,11 @@ import { Select } from '../components/ui/select';
 import { TD, TH, TR, TBody, THead, Table } from '../components/ui/table';
 import { api } from '../lib/api';
 import { runWithConcurrency } from '../lib/batch';
+import { invalidateDomainData } from '../lib/cache';
 import { navigate } from '../lib/router';
-import { queryClient } from '../lib/query';
 import { formatDate } from '../lib/utils';
 import type { UnifiedDomain, UnifiedRecord } from '../types/models';
-
-const recordTypes = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'SRV', 'CAA'] as const;
+import { getPlatformDescriptor, RECORD_TYPES } from '../../shared/platform-registry';
 
 interface RecordForm {
   name: string;
@@ -30,9 +29,10 @@ interface RecordForm {
   ttl: number;
   priority: string;
   remark: string;
+  proxied: boolean;
 }
 
-const EMPTY_FORM: RecordForm = { name: '@', type: 'A', value: '', line: 'default', ttl: 600, priority: '', remark: '' };
+const EMPTY_FORM: RecordForm = { name: '@', type: 'A', value: '', line: 'default', ttl: 600, priority: '', remark: '', proxied: false };
 
 export function DomainDetailPage({ accountId, domainId }: { accountId: string; domainId: string }): JSX.Element {
   const [showForm, setShowForm] = useState(false);
@@ -76,7 +76,8 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
       line: record.line ?? 'default',
       ttl: record.ttl,
       priority: record.priority === null ? '' : String(record.priority),
-      remark: record.remark ?? ''
+      remark: record.remark ?? '',
+      proxied: record.proxied ?? false
     });
     setShowForm(true);
   }
@@ -90,7 +91,8 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
         line: form.line || null,
         ttl: Number(form.ttl),
         priority: form.priority ? Number(form.priority) : null,
-        remark: form.remark || null
+        remark: form.remark || null,
+        proxied: supportsProxied ? form.proxied : undefined
       };
       return editingId === null
         ? api.post(`/api/records/${accountId}/${domainId}`, body)
@@ -98,20 +100,20 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
     },
     onSuccess: async () => {
       resetForm();
-      await queryClient.invalidateQueries({ queryKey });
+      await invalidateDomainData();
     }
   });
 
   const status = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => api.post(`/api/records/${accountId}/${domainId}/${id}/status`, { enabled }),
-    onSuccess: async () => queryClient.invalidateQueries({ queryKey })
+    onSuccess: async () => invalidateDomainData()
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`/api/records/${accountId}/${domainId}/${id}`),
     onSuccess: async () => {
       setPendingDelete(null);
-      await queryClient.invalidateQueries({ queryKey });
+      await invalidateDomainData();
     }
   });
 
@@ -122,8 +124,17 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
 
   const domain = query.data?.domain;
   const records = query.data?.records ?? [];
-  const supportsServerBatch = domain?.platform === 'dnsneko';
-  const supportsStatus = domain?.platform === 'dnsneko';
+  const platform = domain ? getPlatformDescriptor(domain.platform) : null;
+  const availableRecordTypes = platform?.recordTypes ?? RECORD_TYPES;
+  const supportsServerBatch = Boolean(platform?.capabilities.officialBatch);
+  const supportsStatus = Boolean(platform?.capabilities.recordStatus);
+  const supportsName = Boolean(platform?.capabilities.recordName);
+  const supportsTtl = Boolean(platform?.capabilities.recordTtl);
+  const supportsProxied = Boolean(platform?.capabilities.recordProxied);
+  const supportsLine = Boolean(platform?.capabilities.recordLine);
+  const supportsPriority = Boolean(platform?.capabilities.recordPriority);
+  const supportsRemark = Boolean(platform?.capabilities.recordRemark);
+  const typeLocked = Boolean(editingId && platform?.capabilities.typeLockedOnUpdate);
   const selectedRecords = records.filter((record) => selected.has(record.id));
 
   // Drop selections that no longer exist after a refresh or deletion.
@@ -153,10 +164,13 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
     const targets = selectedRecords;
     if (targets.length === 0) return;
     if (operation === 'status' && !supportsStatus) return;
+    if (operation === 'ttl' && !supportsTtl) return;
+    if (operation === 'line' && !supportsLine) return;
     setBatchPending(true);
     setBatchResult(null);
     setBatchProgress(null);
     try {
+      let failedIds: Set<string> | null = null;
       if (supportsServerBatch) {
         await api.post('/api/records/batch', {
           accountId: Number(accountId),
@@ -194,10 +208,11 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
           (done, total) => setBatchProgress({ done, total })
         );
         setBatchResult({ ok: outcome.ok.length, failed: outcome.failed.map((item) => ({ name: `${item.item.name} ${item.item.type}`, error: item.error })) });
+        if (outcome.failed.length > 0) failedIds = new Set(outcome.failed.map((item) => item.item.id));
       }
       setBatchDeleteOpen(false);
-      setSelected(new Set());
-      await queryClient.invalidateQueries({ queryKey });
+      setSelected(failedIds ?? new Set());
+      await invalidateDomainData();
     } catch (error) {
       setBatchResult({ ok: 0, failed: [{ name: '整体请求', error: error instanceof Error ? error.message : String(error) }] });
     } finally {
@@ -231,13 +246,14 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
         <CardContent>
           {showForm ? (
             <form onSubmit={submit} className="mb-6 grid gap-3 rounded-xl border border-border bg-muted/40 p-4 md:grid-cols-6">
-              <div className="space-y-2"><Label htmlFor="record-name">主机</Label><Input id="record-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></div>
-              <div className="space-y-2"><Label htmlFor="record-type">类型</Label><Select id="record-type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>{recordTypes.map((type) => <option key={type}>{type}</option>)}</Select></div>
+              {supportsName ? <div className="space-y-2"><Label htmlFor="record-name">主机</Label><Input id="record-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></div> : null}
+              <div className="space-y-2"><Label htmlFor="record-type">类型</Label><Select id="record-type" value={form.type} disabled={typeLocked} onChange={(e) => setForm({ ...form, type: e.target.value })}>{availableRecordTypes.map((type) => <option key={type}>{type}</option>)}</Select>{typeLocked ? <p className="text-xs text-muted-foreground">该平台创建后不允许修改记录类型。</p> : null}</div>
               <div className="space-y-2 md:col-span-2"><Label htmlFor="record-value">记录值</Label><Input id="record-value" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} required /></div>
-              <div className="space-y-2"><Label htmlFor="record-line">线路</Label><Input id="record-line" value={form.line} onChange={(e) => setForm({ ...form, line: e.target.value })} /></div>
-              <div className="space-y-2"><Label htmlFor="record-ttl">TTL</Label><Input id="record-ttl" type="number" min={60} max={86400} value={form.ttl} onChange={(e) => setForm({ ...form, ttl: Number(e.target.value) })} /></div>
-              <div className="space-y-2"><Label htmlFor="record-priority">优先级</Label><Input id="record-priority" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} /></div>
-              <div className="space-y-2 md:col-span-3"><Label htmlFor="record-remark">备注</Label><Input id="record-remark" value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} /></div>
+              {supportsLine ? <div className="space-y-2"><Label htmlFor="record-line">线路</Label><Input id="record-line" value={form.line} onChange={(e) => setForm({ ...form, line: e.target.value })} /></div> : null}
+              {supportsTtl ? <div className="space-y-2"><Label htmlFor="record-ttl">TTL</Label><Input id="record-ttl" type="number" min={60} max={86400} value={form.ttl} onChange={(e) => setForm({ ...form, ttl: Number(e.target.value) })} /></div> : <div className="space-y-2"><Label>TTL</Label><div className="flex h-10 items-center rounded-md border border-border bg-muted/40 px-3 text-sm text-muted-foreground">由平台自动选择</div></div>}
+              {supportsPriority ? <div className="space-y-2"><Label htmlFor="record-priority">优先级</Label><Input id="record-priority" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} /></div> : null}
+              {supportsRemark ? <div className="space-y-2 md:col-span-3"><Label htmlFor="record-remark">备注</Label><Input id="record-remark" value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} /></div> : null}
+              {supportsProxied ? <label className="flex items-center gap-2 rounded-lg border border-border p-3 text-sm md:col-span-2"><input type="checkbox" checked={form.proxied} onChange={(e) => setForm({ ...form, proxied: e.target.checked })} />启用服务商代理</label> : null}
               <div className="flex items-end md:col-span-2"><Button type="submit" disabled={save.isPending}>{save.isPending ? '提交中...' : editingId === null ? '保存' : '保存修改'}</Button></div>
               {save.error ? <div className="text-sm text-red-600 dark:text-red-400 md:col-span-6">{save.error.message}</div> : null}
             </form>
@@ -254,12 +270,17 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
               selectedCount={selected.size}
               supportsServerBatch={supportsServerBatch}
               supportsStatus={supportsStatus}
+              supportsTtl={supportsTtl}
+              supportsLine={supportsLine}
               pending={batchPending}
               progress={batchProgress}
               result={batchResult}
               onClear={() => { setSelected(new Set()); setBatchResult(null); }}
               onRun={(operation, value) => { void runBatch(operation, value); }}
-              onRequestDelete={() => setBatchDeleteOpen(true)}
+              onRequestDelete={() => {
+                setPendingDelete(null);
+                setBatchDeleteOpen(true);
+              }}
             />
             <Table>
               <THead>
@@ -267,7 +288,7 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
                   <TH className="w-10">
                     <input
                       type="checkbox"
-                      aria-label="全选当前页解析记录"
+                      aria-label="全选全部解析记录"
                       checked={records.length > 0 && selected.size === records.length}
                       onChange={toggleSelectAll}
                     />
@@ -282,7 +303,7 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
                       <input type="checkbox" aria-label={`选择 ${record.name} ${record.type}`} checked={selected.has(record.id)} onChange={() => toggleSelected(record.id)} />
                     </TD>
                     <TD className="font-medium">{record.name}</TD>
-                    <TD><Badge variant="secondary">{record.type}</Badge></TD>
+                    <TD><Badge variant="secondary">{record.type}</Badge>{record.proxied ? <div className="mt-1 text-xs text-muted-foreground">代理</div> : null}</TD>
                     <TD className="max-w-md truncate" title={record.value}>{record.value}</TD>
                     <TD>{record.line ?? '-'}</TD>
                     <TD>{record.ttl}</TD>
@@ -290,7 +311,7 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
                     <TD>{formatDate(record.updatedAt)}</TD>
                     <TD className="space-x-2 whitespace-nowrap">
                       <Button size="sm" variant="outline" aria-label={`编辑 ${record.name}`} title="编辑" onClick={() => startEdit(record)}><Pencil className="h-4 w-4" /></Button>
-                      {domain?.platform === 'dnsneko' ? (
+                      {supportsStatus ? (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -302,7 +323,7 @@ export function DomainDetailPage({ accountId, domainId }: { accountId: string; d
                           {record.status === 'active' ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                         </Button>
                       ) : null}
-                      <Button size="sm" variant="ghost" aria-label={`删除 ${record.name}`} title="删除" onClick={() => setPendingDelete(record)}><Trash2 className="h-4 w-4" /></Button>
+                      <Button size="sm" variant="ghost" aria-label={`删除 ${record.name}`} title="删除" onClick={() => { setBatchDeleteOpen(false); setPendingDelete(record); }}><Trash2 className="h-4 w-4" /></Button>
                     </TD>
                   </TR>
                 ))}

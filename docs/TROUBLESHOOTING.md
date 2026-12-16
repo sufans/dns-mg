@@ -26,7 +26,8 @@
 
 1. 打开开发者工具 Network，查看 `/api/*` 的状态码。
 2. `401` 表示会话失效，会被自动跳转到登录页。
-3. `500` 时用响应里的 `requestId` 对照 `wrangler pages deployment tail` 或 Functions 日志排查。
+3. 接口错误应为统一 JSON。若仍看到 HTML 或非 JSON 500，先检查是否绕过了 `functions/_middleware.ts` 或自定义了 Pages 路由。
+4. `500` 时用响应里的 `requestId` 对照 `wrangler pages deployment tail` 或 Functions 日志排查。
 
 ## D1 报 no such table
 
@@ -47,6 +48,7 @@ npx wrangler d1 execute dns_manager --remote --file=d1/schema.sql
 3. 凭证格式：DNSHE 填 `apiKey/apiSecret`，DNSNEKO 填 `username/apiKey`，GLEAM 只填 `apiKey`（`hl6_` 开头）。
 4. 上游平台是否触发限流。
 5. 编辑账号时凭证字段留空表示保留原值；如果要更换密钥，请至少填写新的 Key。
+6. 若返回 `400 invalid_credentials`，说明当前平台所有必填凭证未同时提供；字段定义来自 `shared/platform-registry.ts`。
 
 ## 邮件提醒没有发送
 
@@ -65,3 +67,12 @@ npx wrangler d1 execute dns_manager --remote --file=d1/schema.sql
 ## DNSHE 批量操作不可用
 
 DNSHE 与 GLEAM 当前只支持单条增删改查；DNSNEKO 提供官方批量暂停/删除/TTL/线路接口。本项目对 DNSHE/GLEAM 保留逐条操作路径，对 DNSNEKO 走官方批量接口，因此详情页的暂停/启用按钮只在 DNSNEKO 账号下出现。
+
+GLEAM 的主机名由子域名决定，TTL 由平台自动选择，因此详情页不会显示这两个输入框；它提供“启用服务商代理”开关。若直接调用 API 发送这些字段，平台适配器会忽略不支持字段。
+
+## 新增平台后页面或请求不一致
+
+1. 确认 `shared/platform-registry.ts` 已增加 descriptor，并包含凭证字段、主机、限流、记录类型和能力。
+2. 在 `functions/_shared/platforms/` 新增适配器，并在 `factory.ts` 的 `ADAPTER_FACTORIES` 注册。
+3. 运行 `npx vitest run functions/_shared/__tests__/platform-registry.test.ts`，注册表契约会检查描述完整性。
+4. 前端不要新增平台判断；使用 `PLATFORM_OPTIONS`、`getPlatformDescriptor()` 和 `capabilities`，否则会再次出现能力按钮或凭证字段漂移。

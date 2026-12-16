@@ -5,6 +5,7 @@ import { listAllDomains } from '../../_shared/list-all';
 import { adapterForAccount } from '../../_shared/platforms/factory';
 import { reservePlatformRequest } from '../../_shared/rate-limit';
 import { errorResponse, jsonResponse } from '../../_shared/response';
+import { getPlatformDescriptor, platformRateLimit } from '../../../shared/platform-registry';
 import type { Env, UnifiedDomain } from '../../_shared/types';
 
 function authorized(request: Request, env: Env): Promise<boolean> {
@@ -18,7 +19,11 @@ async function readReminderSettings(env: Env): Promise<{ enabled: boolean; days:
   const map = Object.fromEntries((rows.results ?? []).map((row) => [row.key, row.value]));
   return {
     enabled: map.emailReminderEnabled === 'true',
-    days: (map.emailReminderDays ?? '30,7,0').split(',').map(Number).filter((n) => Number.isFinite(n))
+    days: (map.emailReminderDays ?? '30,7,0')
+      .split(',')
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n >= 0 && n <= 365)
+      .slice(0, 10)
   };
 }
 
@@ -74,14 +79,25 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       const adapter = adapterForAccount(row);
       const config = await decryptAccountConfig(env, row);
       const credentials = { platform: row.platform, config } as const;
-      const reserve = () => reservePlatformRequest(env, row.id, adapter.rateLimit.accountWindowLimit, adapter.rateLimit.windowSeconds);
-      const domains = await listAllDomains(adapter, credentials, reserve);
+      const capabilities = getPlatformDescriptor(row.platform)?.capabilities;
+      if (!capabilities) throw new Error(`Unsupported platform: ${row.platform}`);
+      const rateLimit = platformRateLimit(row.platform);
+      const reserve = () => reservePlatformRequest(env, row.id, rateLimit.accountWindowLimit, rateLimit.windowSeconds);
+      const domains = await listAllDomains(adapter, credentials, reserve, capabilities.domainPagination);
       watched.push(...domains.filter((d) => matchesReminder(d, reminderDays)));
     } catch (error) {
       errors.push({ accountId: row.id, error: error instanceof Error ? error.message : '未知错误' });
     }
   }
 
-  const emailStatus = settings.enabled && watched.length > 0 ? await sendReminder(env, watched) : 'skipped';
+  let emailStatus = 'skipped';
+  if (settings.enabled && watched.length > 0) {
+    try {
+      emailStatus = await sendReminder(env, watched);
+    } catch (error) {
+      console.error('[check-expiry] failed to send reminder email', error);
+      emailStatus = 'failed';
+    }
+  }
   return jsonResponse({ checkedAt: new Date().toISOString(), matched: watched, errors, emailStatus });
 };

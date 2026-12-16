@@ -21,6 +21,8 @@ export function RecordBatchBar({
   selectedCount,
   supportsServerBatch,
   supportsStatus,
+  supportsTtl,
+  supportsLine,
   pending,
   progress,
   result,
@@ -31,6 +33,8 @@ export function RecordBatchBar({
   selectedCount: number;
   supportsServerBatch: boolean;
   supportsStatus: boolean;
+  supportsTtl: boolean;
+  supportsLine: boolean;
   pending: boolean;
   progress: { done: number; total: number } | null;
   result: BatchResult | null;
@@ -77,22 +81,28 @@ export function RecordBatchBar({
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-end gap-3">
-        <div className="flex items-end gap-2">
-          <div className="space-y-1">
-            <Label htmlFor="batch-ttl" className="text-xs">批量 TTL（秒）</Label>
-            <Input id="batch-ttl" type="number" min={60} max={86400} value={ttl} onChange={(event) => setTtl(event.target.value)} className="h-9 w-32" />
-          </div>
-          <Button size="sm" variant="outline" disabled={pending || ttlInvalid} onClick={() => onRun('ttl', ttlValue)}>应用 TTL</Button>
+      {supportsTtl || supportsLine ? (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          {supportsTtl ? (
+            <div className="flex items-end gap-2">
+              <div className="space-y-1">
+                <Label htmlFor="batch-ttl" className="text-xs">批量 TTL（秒）</Label>
+                <Input id="batch-ttl" type="number" min={60} max={86400} value={ttl} onChange={(event) => setTtl(event.target.value)} className="h-9 w-32" />
+              </div>
+              <Button size="sm" variant="outline" disabled={pending || ttlInvalid} onClick={() => onRun('ttl', ttlValue)}>应用 TTL</Button>
+            </div>
+          ) : null}
+          {supportsLine ? (
+            <div className="flex items-end gap-2">
+              <div className="space-y-1">
+                <Label htmlFor="batch-line" className="text-xs">批量线路</Label>
+                <Input id="batch-line" value={line} maxLength={64} onChange={(event) => setLine(event.target.value)} className="h-9 w-32" />
+              </div>
+              <Button size="sm" variant="outline" disabled={pending || !line.trim()} onClick={() => onRun('line', line.trim())}>应用线路</Button>
+            </div>
+          ) : null}
         </div>
-        <div className="flex items-end gap-2">
-          <div className="space-y-1">
-            <Label htmlFor="batch-line" className="text-xs">批量线路</Label>
-            <Input id="batch-line" value={line} maxLength={64} onChange={(event) => setLine(event.target.value)} className="h-9 w-32" />
-          </div>
-          <Button size="sm" variant="outline" disabled={pending || !line.trim()} onClick={() => onRun('line', line.trim())}>应用线路</Button>
-        </div>
-      </div>
+      ) : null}
 
       {pending ? (
         <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">

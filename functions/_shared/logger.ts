@@ -38,8 +38,11 @@ export async function logOperation(
 }
 
 export async function purgeOldLogs(env: Env): Promise<void> {
-  const days = Number(env.LOG_RETENTION_DAYS ?? 90);
+  const stored = await env.DB.prepare("SELECT value FROM settings WHERE key = 'logRetentionDays'")
+    .first<{ value: string }>();
+  const parsed = Number(stored?.value ?? env.LOG_RETENTION_DAYS ?? 90);
+  const days = Number.isFinite(parsed) ? Math.min(Math.max(Math.trunc(parsed), 7), 3650) : 90;
   await env.DB.prepare("DELETE FROM operation_logs WHERE created_at < datetime('now', ?)")
-    .bind(`-${Math.max(days, 7)} days`)
+    .bind(`-${days} days`)
     .run();
 }
